@@ -1,0 +1,16 @@
+# onlineproxy-js-api
+
+> Typed, zero-dependency JavaScript/TypeScript client for the OnlineProxy API.
+
+## Documentation Sets
+
+- [onlineproxy-js-api — full docs](https://on-org.github.io/onlineproxy-js-api/llms-full.txt): Complete documentation of the onlineproxy-js-api SDK.
+
+## Documentation
+
+- [Account](https://on-org.github.io/onlineproxy-js-api/raw/account.md): Money and bonus balances, purchase check, rental periods and the service fee — client.account.
+- [Changelog](https://on-org.github.io/onlineproxy-js-api/raw/changelog.md): Release notes of onlineproxy-js-api.
+- [Client API](https://on-org.github.io/onlineproxy-js-api/raw/client.md): Balance, tariffs, buying one proxy, managing and rotating proxies — client.client.
+- [Orders](https://on-org.github.io/onlineproxy-js-api/raw/orders.md): Bought orders — list, settings, rotation, credentials, VPN config, protocol change, recovery, feedback — client.orders.
+- [Sale](https://on-org.github.io/onlineproxy-js-api/raw/sale.md): Catalog, pools, purchases, batch orders, stock subscriptions and deferred orders — client.sale.
+- [Testing](https://on-org.github.io/onlineproxy-js-api/raw/testing.md): Test your integration offline with MockOnlineProxy — no network, token or money.

@@ -1,0 +1,730 @@
+# Account
+
+All methods can raise `AuthError`, `BannedError`, `RateLimitError` and `TransportError`.
+
+## payment
+
+Money and bonus balances.
+
+```ts
+payment(): Promise<{ payment: Payment | null; bonus: Bonus | null }>
+```
+
+`Payment`: `{ id, id_user, spent, income_usd, income_now, created_at, updated_at, balance }` — the amounts are JSON **numbers** here, unlike everywhere else. `Bonus`: `{ id, user_id, balance, created_at, updated_at }` with `balance` a decimal string; `null` until the first bonus. For the money balance as a string use [`client.balance()`](https://on-org.github.io/onlineproxy-js-api/client#balance).
+
+```ts
+const { payment, bonus } = await client.account.payment()
+```
+
+## checkBalance
+
+Whether the balances cover `count` proxies at `price` each, and how the payment would be split (bonus balance first).
+
+```ts
+checkBalance(price: string, count: number): Promise<BalanceCheck>
+```
+
+| Param   | Type     | Description              |
+| ------- | -------- | ------------------------ |
+| `price` | `string` | Price of one proxy, USD. |
+| `count` | `number` | 1–10.                    |
+
+`BalanceCheck`: `{ enough, lack, bonus_usage, bonus_left, bonus_credit, balance_usage, balance_left }`, amounts as decimal strings.
+
+```ts
+const { enough, lack } = await client.account.checkBalance('2.50', 3)
+```
+
+Errors: `ValidationError`, `ApiError` with `status` 200 for a billing error (`Payment not found!`).
+
+## periods
+
+Rental periods in days. Deprecated by the server: prefer [`sale.pools()`](https://on-org.github.io/onlineproxy-js-api/sale#pools).
+
+```ts
+periods(): Promise<number[]>
+```
+
+```ts
+const periods = await client.account.periods() // [1, 7, 14, 30]
+```
+
+## fee
+
+The service fee included in catalog prices: `percent` of the price, at least `min`. Purchases below `min` are refused.
+
+```ts
+fee(): Promise<{ percent: number; min: string }>
+```
+
+```ts
+const { percent, min } = await client.account.fee()
+```
+
+
+# Changelog
+
+The full history is in [CHANGELOG.md](https://github.com/on-org/onlineproxy-js-api/blob/main/CHANGELOG.md){rel="&#x22;nofollow&#x22;"}.
+
+## 2.0.0
+
+A rewrite with a new API; v1 code does not run unchanged.
+
+- One client, `new OnlineProxy({ apiKey })`, with four sections: `client.client` (Client API), `client.sale`, `client.orders`, `client.account` — the whole buyer API instead of eight Client API calls.
+- v1 → v2: `getUserBalance` → `client.balance`, `getProxyList` → `client.proxies`, `getProxy` → `client.proxy`, `getAvailableProxiesForOrder` → `client.filters`, `getProxyTariffs` → `client.tariffs`, `orderProxy` → `client.order`, `rotateProxy` → `client.rotate`. `createOrUpdateProxyComment` is gone (no such route).
+- Money stays a decimal string; types follow the OpenAPI specs.
+- Typed errors by HTTP status: `ApiError`, `AuthError`, `BannedError`, `NotFoundError`, `ValidationError`, `RateLimitError` (`retryAfter`), `TransportError`.
+- Zero runtime dependencies (global `fetch`, Node.js 18+), ESM + CommonJS + types.
+- New: `MockOnlineProxy`, an offline fake of the API for your tests — see [Testing](https://on-org.github.io/onlineproxy-js-api/testing).
+
+
+# Client API
+
+The Client API (`https://onlineproxy.io/api/client/v1`) is the minimal integration: check prices, buy one proxy, manage it. A proxy here is the same object as an order in [`client.orders`](https://on-org.github.io/onlineproxy-js-api/orders): `proxy.id` works there too.
+
+`ProxyFilter`: `{ geoCountry?, geoRegion?, geoCity?, geoOperator?, type?: ('private' | 'shared')[], protocol?: ('http' | 'socks5')[] }` — lists, empty or absent = any value.
+
+`Proxy`: `{ id, login, password, protocol, host, port, geo_country, geo_city, geo_operator, private, rotate_ip_url, rotate_ip_freq, rotate_ip_freq_options, city_rotation, rotate_city_freq, start_at, stop_at }`. `login`/`password`/`geo_city`/`geo_operator` may be `null`; `rotate_ip_url` is `null` when the IP cannot be rotated on demand.
+
+All methods can raise `AuthError` (401), `BannedError` (456), `RateLimitError` (429, 60 requests per minute) and `TransportError`.
+
+## balance
+
+Account balance in USD.
+
+```ts
+balance(): Promise<{ balance: string }>
+```
+
+`balance` is a decimal string with 2 decimals, negative when below zero.
+
+```ts
+const { balance } = await client.client.balance() // '97.50'
+```
+
+## filters
+
+Filter values of the proxies available for purchase under the given filters.
+
+```ts
+filters(filter?: ProxyFilter): Promise<AvailableFilters>
+```
+
+`AvailableFilters`: `{ geo_country: (string | null)[], geo_region: (string | null)[], geo_city: { geo_city, geo_country }[], geo_operator: { geo_operator, geo_country }[], type, protocol }`. The server may send any list as an object with numeric keys (`{"0": "RU", "2": "BG"}`); the client always returns arrays, in order.
+
+```ts
+const { geo_city } = await client.client.filters({ geoCountry: ['DE'] })
+```
+
+Errors: `ValidationError` for malformed filters.
+
+## tariffs
+
+Purchase periods under the filters with their current minimum price.
+
+```ts
+tariffs(filter?: ProxyFilter): Promise<Array<{ period: number; price: string }>>
+```
+
+`[]` when nothing is available. Pass `period` and `price` unchanged to `order`.
+
+```ts
+const tariffs = await client.client.tariffs({ geoCountry: ['DE'], type: ['private'] })
+```
+
+## order
+
+Buys one proxy and charges the balance. Not idempotent: each call buys a new proxy.
+
+```ts
+order(params: { filters?: OrderFilter; period: number; price: string }): Promise<Proxy>
+```
+
+| Param     | Type          | Description                                                                                                                    |
+| --------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `filters` | `OrderFilter` | `ProxyFilter` plus `cityRotation?: boolean` (`true` — only proxies with city rotation). Use the same filters as for `tariffs`. |
+| `period`  | `number`      | Days, a `period` of `tariffs()`.                                                                                               |
+| `price`   | `string`      | Must equal the current `price` of that period for the same filters (higher too is refused).                                    |
+
+```ts
+const proxy = await client.client.order({ filters: { geoCountry: ['DE'] }, period: 1, price: '2.50' })
+```
+
+Errors: `ApiError` 400 `No proxies available to order` (nothing matches, or the price is not the current one) or `Low Balance`; `ValidationError` (a missing period, a price that is not a string).
+
+## proxies
+
+Your proxies, without pagination, in no guaranteed order.
+
+```ts
+proxies(options?: { expired?: boolean }): Promise<Proxy[]>
+```
+
+Default: active proxies. `expired: true`: only finished ones (expired or refunded). Proxies of auto-renewal orders that have not started are in neither list.
+
+```ts
+const active = await client.client.proxies()
+const finished = await client.client.proxies({ expired: true })
+```
+
+## proxy
+
+One proxy, in any state.
+
+```ts
+proxy(id: number): Promise<Proxy>
+```
+
+```ts
+const proxy = await client.client.proxy(id)
+```
+
+Errors: `NotFoundError`, `AuthError` 403 (another account's proxy).
+
+## updateProxy
+
+Changes the automatic IP and city rotation frequency. `0` disables it.
+
+```ts
+updateProxy(id: number, params?: { rotateIpFreq?: number; rotateCityFreq?: 0 | 2 | 8 | 12 | 24 }): Promise<Proxy>
+```
+
+| Param            | Type                  | Description                                    |
+| ---------------- | --------------------- | ---------------------------------------------- |
+| `rotateIpFreq`   | `number`              | Minutes, 0–60. Non-zero needs `rotate_ip_url`. |
+| `rotateCityFreq` | `0 | 2 | 8 | 12 | 24` | Hours. Non-zero needs `city_rotation`.         |
+
+```ts
+const proxy = await client.client.updateProxy(id, { rotateIpFreq: 5 })
+```
+
+Errors: `ValidationError` (out of range, unsupported rotation), `ApiError` 400 `Proxy expired.`, `NotFoundError`.
+
+## rotateCity
+
+Queues a change of the proxy server within the same city. Once per 180 s per proxy.
+
+```ts
+rotateCity(id: number): Promise<true>
+```
+
+```ts
+await client.client.rotateCity(id)
+```
+
+Errors: `RateLimitError` (cooldown; `retryAfter` holds the seconds left), `ApiError` 400 (no city rotation, or not active).
+
+## fingerprintProfiles
+
+TCP-fingerprint profiles a private proxy supports, and the current one.
+
+```ts
+fingerprintProfiles(id: number): Promise<{ profiles: string[]; current: string | null }>
+```
+
+```ts
+const { profiles, current } = await client.client.fingerprintProfiles(id)
+```
+
+Errors: `ApiError` 400 `Provider doesn't support fingerprint.` (shared proxy or provider without fingerprints).
+
+## setFingerprint
+
+Sets the TCP-fingerprint profile, or resets it to the provider default with `null`.
+
+```ts
+setFingerprint(id: number, value: string | null): Promise<true>
+```
+
+```ts
+await client.client.setFingerprint(id, 'Windows 7')
+await client.client.setFingerprint(id, null)
+```
+
+Errors: `ValidationError` (`Invalid fingerprint value.`), `ApiError` 400 (not active, provider error).
+
+## rotate
+
+Queues an IP rotation of the proxy. Once per 120 s per proxy. Authorized by the proxy's rotation token, not by the API token: no `Authorization` header is sent.
+
+```ts
+rotate(tokenOrUrl: string): Promise<true>
+```
+
+Pass the whole `rotate_ip_url` or its `token` value. Anyone with that URL can rotate the IP: keep it secret.
+
+```ts
+const proxy = await client.client.proxy(id)
+if (proxy.rotate_ip_url) await client.client.rotate(proxy.rotate_ip_url)
+```
+
+`true` means the rotation is queued, not done. Errors: `RateLimitError` (cooldown), `ApiError` 400 `Proxy expired or doesn't exist.`, `ValidationError` (a missing or malformed token).
+
+
+# Orders
+
+An order is a bought proxy; its `id` is the proxy `id` of the [Client API](https://on-org.github.io/onlineproxy-js-api/client).
+
+`Order`: `{ id, proxy_id, user_id, login, password, protocol, host, port, ip_version, private, geo_country, geo_region, geo_city, geo_operator, rotate_ip_token, rotate_ip_freq, ip_rotated_at, city_rotation, rotate_city_freq, city_rotated_at, credentials_changed_at, credentials_change_seen_at, fingerprint, price, fee, income, bonus, prolong_period, prolong_status, prolong_order_id, period, batch_order_id, stop_at, created_at, updated_at }`. Money fields are decimal strings.
+
+All methods can raise `AuthError` (401, or 403 for another account's order), `NotFoundError`, `BannedError`, `RateLimitError` and `TransportError`.
+
+## list
+
+Your orders, newest first, 15 per page.
+
+```ts
+list(options?: { from?: string; to?: string; page?: number }): Promise<Page<BuyerOrder>>
+```
+
+| Param        | Type     | Description                                                                                            |
+| ------------ | -------- | ------------------------------------------------------------------------------------------------------ |
+| `from`, `to` | `string` | Creation time bounds, inclusive. Prefer ISO-8601 with an offset: a value without one is read as UTC+3. |
+| `page`       | `number` | From 1.                                                                                                |
+
+`Page<T>`: `{ data: T[], links: { first, last, prev, next }, meta: { current_page, from, last_page, links, path, per_page, to, total } }`. `BuyerOrder` is `Order` plus `proxy`, `cashback`, `debit_bonus_transaction`, `credit_bonus_transaction`.
+
+```ts
+const page = await client.orders.list({ page: 1 })
+console.log(`${page.meta.total} orders`)
+```
+
+## update
+
+Changes rotation intervals and auto-renewal; omitted fields keep their values.
+
+```ts
+update(id: number, params?: { rotateIpFreq?: number; rotateCityFreq?: 0 | 2 | 8 | 12 | 24; prolongPeriod?: number | null }): Promise<Order>
+```
+
+| Param            | Type                  | Description                                     |
+| ---------------- | --------------------- | ----------------------------------------------- |
+| `rotateIpFreq`   | `number`              | Minutes, 0–60; `0` — off.                       |
+| `rotateCityFreq` | `0 | 2 | 8 | 12 | 24` | Hours; `0` — off.                               |
+| `prolongPeriod`  | `number | null`       | Auto-renewal period, days; `null` turns it off. |
+
+```ts
+const order = await client.orders.update(id, { prolongPeriod: 30 })
+```
+
+Errors: `ValidationError` (`The selected renewal period is not available.`, `Renewal is not available.`), `ApiError` 400 `Proxy expired.`.
+
+## rotate
+
+Queues an IP rotation. Once per 60 s per order.
+
+```ts
+rotate(id: number): Promise<{ rotate_ip_available_in: number }>
+```
+
+```ts
+const { rotate_ip_available_in } = await client.orders.rotate(id)
+```
+
+Errors: `RateLimitError` (cooldown), `ApiError` 400 (no IP rotation, or not active).
+
+## credentials
+
+Current connection settings of an active order. 10 requests per minute per user.
+
+```ts
+credentials(id: number): Promise<{ protocol: 'http' | 'socks5'; host: string; port: number; login: string; password: string }>
+```
+
+```ts
+const { host, port, login, password } = await client.orders.credentials(id)
+```
+
+Errors: `ApiError` 400 `Order is not on sale`.
+
+## externalIp
+
+The IP address seen through the proxy. Can take about 10 s.
+
+```ts
+externalIp(id: number): Promise<{ ip: string }>
+```
+
+```ts
+const { ip } = await client.orders.externalIp(id)
+```
+
+Errors: `ApiError` 400 (not active, IP not determined).
+
+## vpnConfig
+
+Downloads the OpenVPN configuration of an active order whose provider supports it.
+
+```ts
+vpnConfig(id: number): Promise<{ contentType: string; filename: string | null; bytes: Uint8Array }>
+```
+
+`contentType` is `text/plain` (a `config.ovpn`) or `application/zip`, depending on the provider.
+
+```ts
+import { writeFile } from 'node:fs/promises'
+
+const file = await client.orders.vpnConfig(id)
+await writeFile(file.filename ?? 'config.ovpn', file.bytes)
+```
+
+Errors: `ApiError` 400 (not active, no VPN), `ApiError` 500 (invalid provider answer).
+
+## changeProtocol
+
+Switches the proxy to another protocol, at most twice per order. Credentials or even the proxy may change: apply the `to` values.
+
+```ts
+changeProtocol(id: number, protocol: 'http' | 'socks5'): Promise<ProtocolChange>
+```
+
+`ProtocolChange`: `{ id, order_id, changes: { protocol?, login?, password?, host?, port?, proxy_id? }, created_at, updated_at }`, each change `{ from, to }`.
+
+```ts
+const { changes } = await client.orders.changeProtocol(id, 'socks5')
+```
+
+Errors: `ApiError` 400 `Protocol change is not available.`, `RateLimitError` (a change in progress, `retryAfter: null`), `ValidationError`.
+
+## recover
+
+Queues a recovery of a non-working private proxy: health check, reboot, check again and, with `replaceAllowed`, a replacement.
+
+```ts
+recover(id: number, params: { replaceAllowed: boolean }): Promise<ProxyRecovery>
+```
+
+`ProxyRecovery`: `{ id, order_id, replace_allowed, state, precheck, reboot, postcheck, replace, replace_changes, status, ticket_id, available_in, created_at, updated_at }`. `status` is `null` while in progress.
+
+```ts
+const recovery = await client.orders.recover(id, { replaceAllowed: false })
+```
+
+Errors: `ApiError` 400 `Recovery is not supported.` / `Order is not on sale`, `RateLimitError` (the previous recovery is not finished, or the reboot interval).
+
+## recovery
+
+A recovery; poll it until `status` is not `null`.
+
+```ts
+recovery(recoveryId: number): Promise<ProxyRecovery>
+```
+
+```ts
+const { status } = await client.orders.recovery(7)
+```
+
+Errors: `NotFoundError` `ProxyRecovery not found.`.
+
+## feedback
+
+Creates the order feedback, or updates it; omitted fields keep their values.
+
+```ts
+feedback(id: number, params: { rating?: boolean; review?: string }): Promise<Feedback>
+```
+
+`Feedback`: `{ id, order_id, rating, review, created_at, updated_at }`. `review` is 4–255 characters.
+
+```ts
+await client.orders.feedback(id, { rating: true, review: 'Stable and fast' })
+```
+
+Errors: `ValidationError`.
+
+
+# Sale
+
+The sale part of the cabinet API (`https://onlineproxy.io/api/v1`). Prices are grouped into pools: one per period, country, type and price. Buy at a pool `price` exactly.
+
+`OrderFilter`: `{ geoCountry?, geoRegion?, geoCity?, geoOperator?, type?, protocol?, cityRotation? }` — lists (empty = any) plus a boolean. The server echoes stored filters as `SaleFilters` (`{ geo_country: [], …, city_rotation: false }`, every key present).
+
+All methods except `catalog` and `countries` need a token and can raise `AuthError`, `BannedError`, `RateLimitError` (120 requests per minute) and `TransportError`.
+
+## catalog
+
+Public price overview per country. No token needed.
+
+```ts
+catalog(): Promise<CatalogItem[]>
+```
+
+`CatalogItem`: `{ country, types: [{ type: 'shared', price }, { type: 'private', price }], periods: [{ period: 1 | 7 | 30, types }] }`. `price` is `null` when not in stock.
+
+```ts
+const catalog = await client.sale.catalog()
+```
+
+## countries
+
+Country codes enabled for the catalog, sorted. No token needed. Not the list of countries in stock.
+
+```ts
+countries(): Promise<string[]>
+```
+
+```ts
+const codes = await client.sale.countries() // ['AD', 'AE', …]
+```
+
+## pools
+
+Sale pools with the stock at each price.
+
+```ts
+pools(filter?: ProxyFilter, options?: { period?: 1 | 7 | 14 | 30; cityRotation?: boolean }): Promise<Pool[]>
+```
+
+`Pool`: `{ filters: { geo_country, type }, count, price, period }`.
+
+```ts
+const pools = await client.sale.pools({ geoCountry: ['DE'] }, { period: 7 })
+```
+
+Errors: `ValidationError`.
+
+## offer
+
+What `count` purchases of a pool would get. Here `filters.type` is a single value.
+
+```ts
+offer(params: { filters: OfferFilter; period: 1 | 7 | 14 | 30; price: string; count: number }): Promise<Offer>
+```
+
+| Param     | Type              | Description                                                        |
+| --------- | ----------------- | ------------------------------------------------------------------ |
+| `filters` | `OfferFilter`     | `OrderFilter` with a required single `type: 'private' | 'shared'`. |
+| `period`  | `1 | 7 | 14 | 30` | Days.                                                              |
+| `price`   | `string`          | A pool price.                                                      |
+| `count`   | `number`          | 1–10.                                                              |
+
+`Offer`: `{ geo_city: string[], geo_operator: string[], rotate: { configurable, freq } | null, network: ('3g' | '4g' | '5g')[], vpn, fingerprint_supported }`.
+
+```ts
+const offer = await client.sale.offer({ filters: { type: 'shared', geoCountry: ['US'] }, period: 7, price: '5.00', count: 2 })
+```
+
+Errors: `ApiError` 400 `No proxies available to order` (no pool at this price or not enough stock), `ValidationError`.
+
+## orderMany
+
+Buys one proxy from a pool and debits the balance (bonus balance first, up to 30 % of the price). Synchronous: returns the created order.
+
+```ts
+orderMany(params: { filters?: OrderFilter; period: 1 | 7 | 14 | 30; price: string; proxyId?: number; referrerShopId?: string }): Promise<Order>
+```
+
+| Param                       | Type               | Description                                           |
+| --------------------------- | ------------------ | ----------------------------------------------------- |
+| `filters`                   | `OrderFilter`      | Pool filters.                                         |
+| `period`, `price`           |                    | The pool's period and exact price.                    |
+| `proxyId`, `referrerShopId` | `number`, `string` | Showcase purchase of a seller's proxy: both together. |
+
+```ts
+const order = await client.sale.orderMany({ filters: { geoCountry: ['DE'] }, period: 1, price: '2.50' })
+```
+
+Errors: `ApiError` 400 `Insufficient funds.` / `No proxies available to order`, `ApiError` with `status` 200 for a billing error (`Payment not found!`), `ValidationError`.
+
+## batchOrder
+
+Queues the purchase of 2–10 proxies from one pool. A background job buys them; the created orders carry `batch_order_id`.
+
+```ts
+batchOrder(params: { filters?: OrderFilter; period: 1 | 7 | 14 | 30; price: string; count: number }): Promise<BatchOrder>
+```
+
+`BatchOrder`: `{ id, user_id, filters, period, price, count, status, created_at, updated_at }`; `status` is `new` in this answer.
+
+```ts
+const batch = await client.sale.batchOrder({ filters: { geoCountry: ['US'] }, period: 7, price: '5.00', count: 3 })
+```
+
+Errors: `ApiError` 400 `Insufficient funds.` / `No proxies available to order`, `ApiError` status 200 (billing), `ValidationError`.
+
+## subscribe
+
+E-mail notification once matching proxies are in stock.
+
+```ts
+subscribe(params: { filters?: OrderFilter; period?: 1 | 7 | 14 | 30; email: string }): Promise<Subscription>
+```
+
+An identical open subscription is returned unchanged. `Subscription`: `{ id, user_id, email, filters, period, check_at, satisfied_at, created_at, updated_at }`.
+
+```ts
+const sub = await client.sale.subscribe({ filters: { geoCountry: ['FR'] }, email: 'me@example.com' })
+```
+
+Errors: `ApiError` 400 `Proxy in stock` (buy instead), `RateLimitError` with `retryAfter: null` at 25 subscriptions, `ValidationError`.
+
+## deferredOrders
+
+Your deferred orders, not paginated.
+
+```ts
+deferredOrders(options?: { status?: DeferredOrderStatus; recent?: boolean }): Promise<DeferredOrder[]>
+```
+
+`recent: true` — only those updated within 30 minutes. `status`: `new`, `pending`, `success`, `missing`, `low_balance`, `failed`, `expired`.
+
+```ts
+const pending = await client.sale.deferredOrders({ status: 'pending' })
+```
+
+## createDeferredOrder
+
+Saves a purchase to run after a balance top-up that references its id. No balance check, no debit now.
+
+```ts
+createDeferredOrder(params: { filters?: OrderFilter; period: 1 | 7 | 14 | 30; price: string; proxyId?: number; referrerShopId?: string }): Promise<DeferredOrder>
+```
+
+`DeferredOrder`: `{ id, user_id, payment_order_id, shop_user_id, proxy_id, filters, period, price, test_allow_real, status, order_id, created_at, updated_at }`.
+
+```ts
+const deferred = await client.sale.createDeferredOrder({ filters: { geoCountry: ['DE'] }, period: 30, price: '40.00' })
+```
+
+Errors: `ApiError` 400 `No proxies available to order` (no pool at this price), `ValidationError`.
+
+
+# Testing
+
+`MockOnlineProxy` is an in-process fake of the OnlineProxy API that ships with the package. It is a `fetch` implementation that answers like the real backend — same shapes, same statuses and messages, `Retry-After` on cooldowns — and keeps a balance, offers, orders and their rotation times. Your code talks to a normal `OnlineProxy` client, so nothing in it changes for tests. It is deterministic: ids, logins, ports and rotation tokens come from a counter, and time stands still until you call `advanceClock`.
+
+## Setup
+
+```ts
+import { MockOnlineProxy } from 'onlineproxy-js-api'
+
+const mock = new MockOnlineProxy({ balance: '10.00' })
+const client = mock.client() // an OnlineProxy wired to the mock
+```
+
+```ts
+new MockOnlineProxy(options?: {
+  apiKey?: string        // default 'mock-key'
+  balance?: string       // USD, default '100.00'
+  offers?: MockOffer[]   // replaces the defaults
+  clock?: Date | string  // start time, default 2026-01-01T00:00:00Z
+})
+```
+
+| Option    | Default                             | Description                                                                                              |
+| --------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `apiKey`  | `'mock-key'`                        | Token the mock accepts. `mock.client()` uses it; `mock.client({ apiKey: 'x' })` tests a wrong one (401). |
+| `balance` | `'100.00'`                          | Starting balance, USD, a decimal string.                                                                 |
+| `offers`  | DE private and US shared, see below | What is on sale.                                                                                         |
+| `clock`   | `2026-01-01T00:00:00Z`              | Start of the mock clock; it moves only with `advanceClock`.                                              |
+
+`MockOffer`: `{ country, type, operator, city, region?, protocol: ('http' | 'socks5')[], prices: { [period]: '2.50' }, stock, cityRotation? }`. Defaults:
+
+| country | type      | operator / city    | prices (1 / 7 / 30 days)   | stock | city rotation |
+| ------- | --------- | ------------------ | -------------------------- | ----- | ------------- |
+| `DE`    | `private` | Vodafone / Berlin  | `2.50` / `12.00` / `40.00` | 5     | yes           |
+| `US`    | `shared`  | Verizon / New York | `0.90` / `5.00` / `18.00`  | 5     | no            |
+
+`mock.client(options?)` takes the usual [client options](https://on-org.github.io/onlineproxy-js-api/#client-options) except `fetch`. To build the client yourself, pass `mock.transport` as `fetch`; any `baseUrl` works:
+
+```ts
+import { MockOnlineProxy, OnlineProxy } from 'onlineproxy-js-api'
+
+const mock = new MockOnlineProxy()
+const client = new OnlineProxy({ apiKey: 'mock-key', fetch: mock.transport })
+```
+
+## A full example
+
+Buy a proxy, rotate its IP, hit the 120-second cooldown, move the clock, rotate again. No sleeping: the cooldown follows the mock clock.
+
+```ts
+import { expect, it } from 'vitest'
+import { MockOnlineProxy, RateLimitError } from 'onlineproxy-js-api'
+
+it('rotates, waits out the cooldown, rotates again', async () => {
+  const mock = new MockOnlineProxy({ balance: '10.00' })
+  const client = mock.client()
+
+  const [tariff] = await client.client.tariffs({ geoCountry: ['DE'] })
+  const proxy = await client.client.order({ filters: { geoCountry: ['DE'] }, period: tariff!.period, price: tariff!.price })
+  expect(mock.balance()).toBe('7.50')
+
+  await client.client.rotate(proxy.rotate_ip_url!)
+  const error = await client.client.rotate(proxy.rotate_ip_url!).catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(RateLimitError)
+  expect((error as RateLimitError).retryAfter).toBe(120)
+
+  mock.advanceClock(120)
+  await expect(client.client.rotate(proxy.rotate_ip_url!)).resolves.toBe(true)
+})
+```
+
+## Errors
+
+`failNext(status, body?, { path? })` makes the next request (or the next one to `path`, relative to `/api/`) answer that status. Without a body it sends the server's default: `{"message": "Unauthenticated."}` for 401, `Too Many Attempts.` plus `Retry-After: 60` for 429, `Banned` for 456, `{message, errors: {}}` for 422. `failNext(200, { error: 'WARNING_LOW_BALANCE' })` reproduces the billing answer the server sends with HTTP 200. `failNextTransport({ status?, path? })` makes the next request fail with a non-JSON body (`TransportError`, default HTTP 502).
+
+```ts
+import { expect, it } from 'vitest'
+import { BannedError, MockOnlineProxy, TransportError } from 'onlineproxy-js-api'
+
+it('maps server failures to typed errors', async () => {
+  const mock = new MockOnlineProxy()
+  const client = mock.client()
+
+  mock.failNext(456)
+  await expect(client.client.balance()).rejects.toBeInstanceOf(BannedError)
+
+  mock.failNext(200, { error: 'WARNING_LOW_BALANCE' }, { path: 'v1/sale/order' })
+  await expect(client.sale.orderMany({ period: 1, price: '2.50' })).rejects.toMatchObject({ status: 200, message: 'WARNING_LOW_BALANCE' })
+
+  mock.failNextTransport({ status: 503 })
+  await expect(client.client.balance()).rejects.toBeInstanceOf(TransportError)
+
+  await expect(client.client.balance()).resolves.toEqual({ balance: '100.00' }) // one-shot
+})
+```
+
+The state produces the real errors too: 401 `Unauthenticated.` without a valid token, 404 `Order not found.` for an unknown id, 422 with `errors` for invalid parameters, 400 `No proxies available to order` for a wrong price or no stock, `Low Balance` / `Insufficient funds.` when the balance is short, `Order is not on sale` / `Proxy expired.` for an expired order, 429 with `Retry-After` on the rotation cooldowns (token 120 s, order 60 s, city 180 s).
+
+## Inspecting requests
+
+`mock.requests` lists every request received: `{ method, path, query, body, headers }`, `path` relative to `/api/`, repeated query keys (`geo_country[]`) as arrays, header names lowercase.
+
+```ts
+import { expect, it } from 'vitest'
+import { MockOnlineProxy } from 'onlineproxy-js-api'
+
+it('sends filters with brackets', async () => {
+  const mock = new MockOnlineProxy()
+  await mock.client().client.tariffs({ geoCountry: ['DE', 'US'] })
+
+  expect(mock.requests[0]).toMatchObject({ method: 'GET', path: 'client/v1/tariffs', query: { 'geo_country[]': ['DE', 'US'] } })
+  expect(mock.requests[0]?.headers.authorization).toBe('Bearer mock-key')
+})
+```
+
+## Control API
+
+| Member                                  | Description                                               |
+| --------------------------------------- | --------------------------------------------------------- |
+| `client(options?)`                      | A normal `OnlineProxy` wired to the mock.                 |
+| `transport`                             | The fake `fetch`.                                         |
+| `setBalance(amount)` / `balance()`      | Set / read the balance, a decimal string.                 |
+| `addOffer(offer)`                       | Put an offer on sale.                                     |
+| `setStock(country, type, n)`            | Set the stock of an offer; throws for an unknown one.     |
+| `advanceClock(seconds)`                 | Move time forward: cooldowns run down, orders expire.     |
+| `expire(orderId)`                       | The order ends now.                                       |
+| `failNext(status, body?, { path? })`    | The next request answers that status and body.            |
+| `failNextTransport({ status?, path? })` | The next request fails with a non-JSON body.              |
+| `orders()`                              | Copies of the bought orders, for assertions.              |
+| `requests`                              | Log of the requests received.                             |
+| `reset()`                               | Back to the constructor's state (balance, offers, clock). |
+
+## What the mock does
+
+- **Client API**: `filters` lists the values of offers in stock (`geo_country` arrives as an object with numeric keys when there are more than two countries, as on the server — the client normalizes it); `tariffs` gives the minimum price per period; `order` takes the exact minimum price, charges the balance and lowers the stock; `proxies` splits active and expired by the clock; `updateProxy` validates the frequencies; fingerprints work on private proxies only.
+- **Sale**: `catalog`, `countries`, `pools` and `offer` are derived from the offers; `orderMany` buys at an exact pool price; `batchOrder` buys all `count` at once or answers 400; showcase purchases (`proxyId`) are not modelled (422 `The proxy_id is invalid.`); subscriptions and deferred orders are stored (deferred ones stay `new`: nothing links them to a top-up).
+- **Orders**: paginated 15 per page with `links`/`meta`; `externalIp` is `192.0.2.<id mod 256>`; `vpnConfig` is a `text/plain` `config.ovpn`; `changeProtocol` switches protocol and port (at most twice); `recover` succeeds at once; `feedback` answers 201, then 200.
+- **Account**: `payment` amounts are numbers, bonus `null`; `checkBalance` uses the money balance only; `periods` `[1, 7, 14, 30]`; `fee` 30 % / `0.30`.
+- Not imitated: the global rate limits (60/120 per minute), bonuses, reboot intervals of recoveries, another account's resources (403).
