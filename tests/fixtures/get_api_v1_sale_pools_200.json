@@ -1,0 +1,31 @@
+{
+ "data": [
+  {
+   "filters": {
+    "geo_country": "UA",
+    "type": "shared"
+   },
+   "count": 1,
+   "price": "1.10",
+   "period": 1
+  },
+  {
+   "filters": {
+    "geo_country": "US",
+    "type": "shared"
+   },
+   "count": 2,
+   "price": "1.20",
+   "period": 1
+  },
+  {
+   "filters": {
+    "geo_country": "US",
+    "type": "private"
+   },
+   "count": 2,
+   "price": "4.00",
+   "period": 1
+  }
+ ]
+}

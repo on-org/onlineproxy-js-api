@@ -1,0 +1,8 @@
+{
+ "message": "The rating field must be true or false.",
+ "errors": {
+  "rating": [
+   "The rating field must be true or false."
+  ]
+ }
+}

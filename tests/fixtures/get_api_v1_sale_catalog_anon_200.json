@@ -1,0 +1,164 @@
+[
+ {
+  "country": "UA",
+  "types": [
+   {
+    "type": "shared",
+    "price": "0.54"
+   },
+   {
+    "type": "private",
+    "price": "1.80"
+   }
+  ],
+  "periods": [
+   {
+    "period": 1,
+    "types": [
+     {
+      "type": "shared",
+      "price": "0.54"
+     },
+     {
+      "type": "private",
+      "price": "1.80"
+     }
+    ]
+   },
+   {
+    "period": 7,
+    "types": [
+     {
+      "type": "shared",
+      "price": "3.25"
+     },
+     {
+      "type": "private",
+      "price": "10.00"
+     }
+    ]
+   },
+   {
+    "period": 30,
+    "types": [
+     {
+      "type": "shared",
+      "price": "11.83"
+     },
+     {
+      "type": "private",
+      "price": "35.00"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "country": "US",
+  "types": [
+   {
+    "type": "shared",
+    "price": "1.20"
+   },
+   {
+    "type": "private",
+    "price": "4.00"
+   }
+  ],
+  "periods": [
+   {
+    "period": 1,
+    "types": [
+     {
+      "type": "shared",
+      "price": "1.20"
+     },
+     {
+      "type": "private",
+      "price": "4.00"
+     }
+    ]
+   },
+   {
+    "period": 7,
+    "types": [
+     {
+      "type": "shared",
+      "price": "7.22"
+     },
+     {
+      "type": "private",
+      "price": "22.00"
+     }
+    ]
+   },
+   {
+    "period": 30,
+    "types": [
+     {
+      "type": "shared",
+      "price": "26.28"
+     },
+     {
+      "type": "private",
+      "price": "75.00"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "country": "DE",
+  "types": [
+   {
+    "type": "shared",
+    "price": "1.05"
+   },
+   {
+    "type": "private",
+    "price": "3.50"
+   }
+  ],
+  "periods": [
+   {
+    "period": 1,
+    "types": [
+     {
+      "type": "shared",
+      "price": "1.05"
+     },
+     {
+      "type": "private",
+      "price": "3.50"
+     }
+    ]
+   },
+   {
+    "period": 7,
+    "types": [
+     {
+      "type": "shared",
+      "price": "6.32"
+     },
+     {
+      "type": "private",
+      "price": "19.00"
+     }
+    ]
+   },
+   {
+    "period": 30,
+    "types": [
+     {
+      "type": "shared",
+      "price": "23.00"
+     },
+     {
+      "type": "private",
+      "price": "65.00"
+     }
+    ]
+   }
+  ]
+ }
+]
