@@ -1,0 +1,15 @@
+{
+ "data": {
+  "payment": {
+   "id": 287,
+   "id_user": 288,
+   "spent": 2.5,
+   "income_usd": 0,
+   "income_now": 0,
+   "created_at": "2026-12-07T11:09:07.000000Z",
+   "updated_at": "2026-12-07T11:59:44.000000Z",
+   "balance": 97.5
+  },
+  "bonus": null
+ }
+}

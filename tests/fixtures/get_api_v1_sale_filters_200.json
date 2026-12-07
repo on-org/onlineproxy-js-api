@@ -1,0 +1,50 @@
+{
+ "data": {
+  "geo_country": [
+   "US",
+   "DE",
+   "GB"
+  ],
+  "geo_region": [
+   "New York",
+   "Land Berlin",
+   "England"
+  ],
+  "geo_city": [
+   {
+    "geo_city": "New York",
+    "geo_country": "US"
+   },
+   {
+    "geo_city": "Berlin",
+    "geo_country": "DE"
+   },
+   {
+    "geo_city": "London",
+    "geo_country": "GB"
+   }
+  ],
+  "geo_operator": [
+   {
+    "geo_operator": "Verizon",
+    "geo_country": "US"
+   },
+   {
+    "geo_operator": "Telekom",
+    "geo_country": "DE"
+   },
+   {
+    "geo_operator": "EE",
+    "geo_country": "GB"
+   }
+  ],
+  "type": [
+   "private",
+   "shared"
+  ],
+  "protocol": [
+   "http",
+   "socks5"
+  ]
+ }
+}

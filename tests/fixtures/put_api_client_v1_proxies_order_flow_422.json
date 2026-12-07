@@ -1,0 +1,8 @@
+{
+ "message": "The rotate ip freq must not be greater than 60.",
+ "errors": {
+  "rotate_ip_freq": [
+   "The rotate ip freq must not be greater than 60."
+  ]
+ }
+}

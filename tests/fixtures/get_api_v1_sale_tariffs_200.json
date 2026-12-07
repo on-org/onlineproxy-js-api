@@ -1,0 +1,37 @@
+{
+ "data": [
+  {
+   "period": 1,
+   "price": "0.54",
+   "offer": {
+    "geo_country": "UA",
+    "geo_city": "Kyiv",
+    "geo_operator": "Kyivstar",
+    "type": "shared",
+    "protocol": "http"
+   }
+  },
+  {
+   "period": 7,
+   "price": "3.25",
+   "offer": {
+    "geo_country": "UA",
+    "geo_city": "Kyiv",
+    "geo_operator": "Kyivstar",
+    "type": "shared",
+    "protocol": "http"
+   }
+  },
+  {
+   "period": 14,
+   "price": "5.93",
+   "offer": {
+    "geo_country": "UA",
+    "geo_city": "Kyiv",
+    "geo_operator": "Kyivstar",
+    "type": "shared",
+    "protocol": "http"
+   }
+  }
+ ]
+}

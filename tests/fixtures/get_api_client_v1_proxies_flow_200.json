@@ -1,0 +1,21 @@
+[
+ {
+  "id": 3122,
+  "login": "user123",
+  "password": "pass123",
+  "protocol": "socks5",
+  "host": "192.0.2.10",
+  "port": 28630,
+  "geo_country": "DE",
+  "geo_city": "Berlin",
+  "geo_operator": "OP-E2E",
+  "private": true,
+  "rotate_ip_url": "https://onlineproxy.io/api/client/v1/rotate?token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "rotate_ip_freq": 0,
+  "rotate_ip_freq_options": null,
+  "city_rotation": false,
+  "rotate_city_freq": 0,
+  "start_at": "2026-12-07T11:59:44.000000Z",
+  "stop_at": "2026-12-08T11:59:44.000000Z"
+ }
+]

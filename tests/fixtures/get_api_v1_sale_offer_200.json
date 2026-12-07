@@ -1,0 +1,21 @@
+{
+ "geo_city": [
+  "Kyiv"
+ ],
+ "geo_operator": [
+  "Kyivstar"
+ ],
+ "rotate": {
+  "configurable": false,
+  "freq": [
+   3
+  ]
+ },
+ "network": [
+  "3g",
+  "4g",
+  "5g"
+ ],
+ "vpn": false,
+ "fingerprint_supported": false
+}
